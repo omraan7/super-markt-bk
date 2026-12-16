@@ -1,0 +1,174 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
+}
+
+model Admin {
+  id           String              @id @default(uuid())
+  email        String              @unique
+  passwordHash String
+  tokenVersion Int                 @default(0)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  movements    InventoryMovement[]
+  otps         Otp[]
+}
+
+model Otp {
+  id        String     @id @default(uuid())
+  adminId   String
+  purpose   OtpPurpose
+  codeHash  String
+  newEmail  String?
+  expiresAt DateTime
+  attempts  Int        @default(0)
+  usedAt    DateTime?
+  createdAt DateTime   @default(now())
+  admin     Admin      @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, purpose])
+}
+
+model Category {
+  id            String    @id @default(uuid())
+  name          String    @unique
+  description   String?
+  imageUrl      String?
+  imagePublicId String?
+  isActive      Boolean   @default(true)
+  displayOrder  Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  products      Product[]
+
+  @@index([isActive, displayOrder])
+}
+
+model Product {
+  id                 String              @id @default(uuid())
+  name               String
+  description        String?
+  categoryId         String
+  isActive           Boolean             @default(true)
+  archivedAt         DateTime?
+  showWhenOutOfStock Boolean             @default(true)
+  hasVariants        Boolean             @default(false)
+  sku                String?             @unique
+  barcode            String?             @unique
+  unit               ProductUnit         @default(PIECE)
+  price              Decimal?            @db.Decimal(10, 2)
+  oldPrice           Decimal?            @db.Decimal(10, 2)
+  quantity           Decimal             @default(0) @db.Decimal(10, 3)
+  isFeatured         Boolean             @default(false)
+  featuredOrder      Int?
+  displayPrice       Decimal             @default(0) @db.Decimal(10, 2)
+  isDiscounted       Boolean             @default(false)
+  inStock            Boolean             @default(false)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  movements          InventoryMovement[]
+  category           Category            @relation(fields: [categoryId], references: [id])
+  images             ProductImage[]
+  variants           ProductVariant[]
+
+  @@index([categoryId, isActive])
+  @@index([displayPrice])
+  @@index([isFeatured, featuredOrder])
+  @@index([isDiscounted])
+  @@index([inStock])
+  @@index([name(ops: raw("gin_trgm_ops"))], map: "Product_name_trgm_idx", type: Gin)
+}
+
+model ProductImage {
+  id        String  @id @default(uuid())
+  productId String
+  url       String
+  publicId  String
+  position  Int     @default(0)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, position])
+}
+
+model ProductVariant {
+  id            String              @id @default(uuid())
+  productId     String
+  name          String
+  sku           String              @unique
+  price         Decimal             @db.Decimal(10, 2)
+  oldPrice      Decimal?            @db.Decimal(10, 2)
+  quantity      Decimal             @default(0) @db.Decimal(10, 3)
+  imageUrl      String?
+  imagePublicId String?
+  isActive      Boolean             @default(true)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  movements     InventoryMovement[]
+  product       Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, name])
+  @@index([productId, isActive])
+}
+
+model InventoryMovement {
+  id          String          @id @default(uuid())
+  productId   String?
+  variantId   String?
+  type        MovementType
+  previousQty Decimal         @db.Decimal(10, 3)
+  newQty      Decimal         @db.Decimal(10, 3)
+  diff        Decimal         @db.Decimal(10, 3)
+  reason      String
+  adminId     String
+  createdAt   DateTime        @default(now())
+  admin       Admin           @relation(fields: [adminId], references: [id])
+  product     Product?        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt])
+  @@index([variantId, createdAt])
+  @@index([createdAt])
+}
+
+model StoreSettings {
+  id            Int      @id @default(1)
+  name          String
+  address       String
+  phone         String
+  whatsapp      String
+  businessHours Json
+  facebookUrl   String?
+  instagramUrl  String?
+  logoUrl       String?
+  logoPublicId  String?
+  coverUrl      String?
+  coverPublicId String?
+  updatedAt     DateTime @updatedAt
+}
+
+enum OtpPurpose {
+  CHANGE_PASSWORD
+  CHANGE_EMAIL
+  RESET_PASSWORD
+}
+
+enum ProductUnit {
+  PIECE
+  PACK
+  BOX
+  KG
+  GRAM
+  LITER
+}
+
+enum MovementType {
+  ADD
+  REMOVE
+  CORRECTION
+}
