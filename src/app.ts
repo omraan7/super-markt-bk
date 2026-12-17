@@ -1,6 +1,6 @@
 import express, { type Express } from 'express';
 import cors from 'cors';
-import helmet from 'helmet';
+import * as helmetModule from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import { buildOpenApiSpec } from './lib/swagger/openapi.js';
 import type { DependencyContainer } from 'tsyringe';
@@ -13,6 +13,7 @@ import { createProductRouter } from './app/product/router.js';
 import { createInventoryRouter } from './app/inventory/router.js';
 import { createStoreRouter } from './app/store/router.js';
 
+const helmet = (helmetModule.default ?? helmetModule) as unknown as typeof helmetModule.default;
 export function createApp(container: DependencyContainer): Express {
   const app = express();
 
